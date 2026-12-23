@@ -466,20 +466,32 @@ else:
 
     # Creating the 4 Tab Views
     t1, t2, t3, t4, t5, t6, t7, t8, t9, t10 = st.tabs([
+        "🔴 Live Market Data",
+        "📣 Running Commentary Feed",
         "🎯 Support / Resistance",
-        "🔴 Live Market Data", 
         "🚀 Max Cum. Turnover",
         "📉 Min Cum. Turnover",
         "📊 Price Volume Dashboard",
         "📈 Price Up Volume Up",
         "📉 Price Down Volume Down",
         "⚡ Price Up Volume Down",
-        "💥 Price Down Volume Up",
-        "📣 Running Commentary Feed" 
+        "💥 Price Down Volume Up"
     ])
 
     # DISPLAY THE DYNAMIC S/R CALCULATIONS FROM THE LIVE API DATA
+
     with t1:
+        logger.debug("Rendering Live Market Data tab for selected index.")
+        #st.subheader("Real-Time Multi-Second Ticker Monitoring")
+        st.markdown(f"##### ⚡ Real-Time Multi-Second Stock Price Monitoring: `{st.session_state.selected_index_name}`")
+        #st.write(f"Configured to monitor the **{st.session_state.selected_index_name}** universe.")
+        live_ticker_frame = st.empty() 
+
+    with t2:
+        st.markdown("#### 📣 Live Running Commentary Feed")
+        commentary_placeholder = st.empty()
+
+    with t3:
         logger.debug("Rendering Support/Resistance matrix for selected index.")
         st.markdown(f"##### 📊 Watchlist Pivot Point Matrix: `{st.session_state.selected_index_name}`")
         #st.subheader(f"📊 Live Pivot Point Matrix: {st.session_state.selected_index_name}")
@@ -494,51 +506,41 @@ else:
                 use_container_width=True, 
                 hide_index=True
             )    
-    with t2:
-        logger.debug("Rendering Live Market Data tab for selected index.")
-        #st.subheader("Real-Time Multi-Second Ticker Monitoring")
-        st.markdown(f"##### ⚡ Real-Time Multi-Second Stock Price Monitoring: `{st.session_state.selected_index_name}`")
-        #st.write(f"Configured to monitor the **{st.session_state.selected_index_name}** universe.")
-        live_ticker_frame = st.empty() 
 
-    with t3:
+    with t4:
         logger.debug("Rendering Max Cumulative Turnover tab for selected index.")
         st.markdown("##### 🚀 Stocks above Max Cumulative Turnover Limit - During Interval")
         max_turnover_placeholder = st.empty()
 
-    with t4:
+    with t5:
         logger.debug("Rendering Min Cumulative Turnover tab for selected index.")
         st.markdown("##### 📉 Stocks below Min Cumulative Turnover Limit - During Interval")
         min_turnover_placeholder = st.empty()
 
-    with t5:
+    with t6:
         logger.debug("Rendering Time-Series Price Volume Summary Dashboard tab for selected index.")
         st.markdown("##### 📊 Time-Series Price Volume Summary Dashboard")
         dashboard_history_placeholder = st.empty() 
 
-    with t6:
+    with t7:
         logger.debug("Rendering Price & Volume Gaining Breakouts tab for selected index.")
         st.markdown("##### 📈 Price & Volume Gaining Breakouts - During Interval")
         puvu_placeholder = st.empty()
 
-    with t7:
+    with t8:
         logger.debug("Rendering Price & Volume Dropping Breakdowns tab for selected index.")
         st.markdown("##### 📉 Price & Volume Dropping Breakdowns - During Interval")
         pdvd_placeholder = st.empty()
 
-    with t8:
+    with t9:
         logger.debug("Rendering Price Up & Volume Down Divergences tab for selected index.")
         st.markdown("#### ⚡  Price Up & Volume Down Divergences Log - During Interval")
         puvd_placeholder = st.empty()
 
-    with t9:
+    with t10:
         logger.debug("Rendering Price Down & Volume Up Divergences tab for selected index.")
         st.markdown("#### 💥 Price Down & Volume Up Divergences Log - During Interval")
         pdvu_placeholder = st.empty()
-
-    with t10:
-        st.markdown("#### 📣 Live Running Commentary Feed")
-        commentary_placeholder = st.empty()
   
     if "index_chart_history" not in st.session_state:
         st.session_state.index_chart_history = []
@@ -801,7 +803,7 @@ else:
         #else:
         #    min_turnover_placeholder.info("No stocks are below the Min Turnover threshold in this pass yet.")
 
-        # --- RENDER TAB 3 (MAX TURNOVER GRID TIMEWISE HISTORICAL) ---
+        # --- RENDER TAB 4 (MAX TURNOVER GRID TIMEWISE HISTORICAL) ---
         if not st.session_state.max_turnover_history.empty:
             styled_max = st.session_state.max_turnover_history.style.map(
                 color_price_status, subset=["Status"]
@@ -810,7 +812,7 @@ else:
         else:
             max_turnover_placeholder.info("Awaiting the first completed pass to register timewise Max Turnover records.")
 
-        # --- RENDER TAB 4 (MIN TURNOVER GRID TIMEWISE HISTORICAL) ---
+        # --- RENDER TAB 5 (MIN TURNOVER GRID TIMEWISE HISTORICAL) ---
         if not st.session_state.min_turnover_history.empty:
             styled_min = st.session_state.min_turnover_history.style.map(
                 color_price_status, subset=["Status"]
@@ -819,7 +821,7 @@ else:
         else:
             min_turnover_placeholder.info("Awaiting the first completed pass to register timewise Min Turnover records.")
 
-        # Render Tab 5 (Excel Dashboard History Grid View)
+        # Render Tab 6 (Dashboard History Grid View)
         # -------------------------------------------------------------
         # D. APPLY DYNAMIC STRIP COLOR DESIGN HIGHLIGHTS TO DATAFRAMES
         # -------------------------------------------------------------        
@@ -861,7 +863,7 @@ else:
         # Original columns to display in Tabs 6–9
         pv_display_cols = ["Time", "Stock Name", "Price", "Volume", "Turnover (Cr)", "Signal"]
 
-        # Render Tab 6
+        # Render Tab 7
         if not st.session_state.puvu_history.empty:
             df_t6 = st.session_state.puvu_history[[c for c in pv_display_cols if c in st.session_state.puvu_history.columns]]
             puvu_placeholder.dataframe(
@@ -873,7 +875,7 @@ else:
         else:
             puvu_placeholder.info("Awaiting the first completed pass to register Price Up & Volume Up signals.")
 
-        # Render Tab 7
+        # Render Tab 8
         if not st.session_state.pdvd_history.empty:
             df_t7 = st.session_state.pdvd_history[[c for c in pv_display_cols if c in st.session_state.pdvd_history.columns]]
             pdvd_placeholder.dataframe(
@@ -885,7 +887,7 @@ else:
         else:
             pdvd_placeholder.info("Awaiting the first completed pass to register Price Down & Volume Down signals.")
 
-        # Render Tab 8 (PriceUp VolumeDown)
+        # Render Tab 9 (PriceUp VolumeDown)
         if not st.session_state.puvd_history.empty:
             df_t8 = st.session_state.puvd_history[[c for c in pv_display_cols if c in st.session_state.puvd_history.columns]]
             puvd_placeholder.dataframe(
@@ -897,7 +899,7 @@ else:
         else:
             puvd_placeholder.info("Awaiting the first completed pass to register Price Up & Volume Down signals.")
 
-        # Render Tab 9 (PriceDown VolumeUp)
+        # Render Tab 10 (PriceDown VolumeUp)
         if not st.session_state.pdvu_history.empty:
             df_t9 = st.session_state.pdvu_history[[c for c in pv_display_cols if c in st.session_state.pdvu_history.columns]]
             pdvu_placeholder.dataframe(
@@ -909,7 +911,7 @@ else:
         else:
             pdvu_placeholder.info("Awaiting the first completed pass to register Price Down & Volume Up signals.")
 
-        # Render Tab 10 (Running Commentary Feed)
+        # Render Tab 2 (Running Commentary Feed)
         if not st.session_state.commentary_feed_history.empty:
             df_comm_display = st.session_state.commentary_feed_history.copy()
             
