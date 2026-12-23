@@ -503,12 +503,12 @@ else:
 
     with t3:
         logger.debug("Rendering Max Cumulative Turnover tab for selected index.")
-        st.markdown("##### 🚀 Stocks above Max Cumulative Turnover Limit")
+        st.markdown("##### 🚀 Stocks above Max Cumulative Turnover Limit - During Interval")
         max_turnover_placeholder = st.empty()
 
     with t4:
         logger.debug("Rendering Min Cumulative Turnover tab for selected index.")
-        st.markdown("##### 📉 Stocks below Min Cumulative Turnover Limit")
+        st.markdown("##### 📉 Stocks below Min Cumulative Turnover Limit - During Interval")
         min_turnover_placeholder = st.empty()
 
     with t5:
@@ -517,27 +517,27 @@ else:
         dashboard_history_placeholder = st.empty() 
 
     with t6:
-        logger.debug("Rendering Cumulative Price & Volume Gaining Breakouts tab for selected index.")
-        st.markdown("##### 📈 Cumulative Price & Volume Gaining Breakouts")
+        logger.debug("Rendering Price & Volume Gaining Breakouts tab for selected index.")
+        st.markdown("##### 📈 Price & Volume Gaining Breakouts - During Interval")
         puvu_placeholder = st.empty()
 
     with t7:
-        logger.debug("Rendering Cumulative Price & Volume Dropping Breakdowns tab for selected index.")
-        st.markdown("##### 📉 Cumulative Price & Volume Dropping Breakdowns")
+        logger.debug("Rendering Price & Volume Dropping Breakdowns tab for selected index.")
+        st.markdown("##### 📉 Price & Volume Dropping Breakdowns - During Interval")
         pdvd_placeholder = st.empty()
 
     with t8:
-        logger.debug("Rendering Cumulative Price Up & Volume Down Divergences tab for selected index.")
-        st.markdown("#### ⚡ Cumulative Price Up & Volume Down Divergences Log")
+        logger.debug("Rendering Price Up & Volume Down Divergences tab for selected index.")
+        st.markdown("#### ⚡  Price Up & Volume Down Divergences Log - During Interval")
         puvd_placeholder = st.empty()
 
     with t9:
-        logger.debug("Rendering Cumulative Price Down & Volume Up Divergences tab for selected index.")
-        st.markdown("#### 💥 Cumulative Price Down & Volume Up Divergences Log")
+        logger.debug("Rendering Price Down & Volume Up Divergences tab for selected index.")
+        st.markdown("#### 💥 Price Down & Volume Up Divergences Log - During Interval")
         pdvu_placeholder = st.empty()
 
     with t10:
-        st.markdown("#### 📣 Live Support/Resistance Breach Running Commentary Feed")
+        st.markdown("#### 📣 Live Running Commentary Feed")
         commentary_placeholder = st.empty()
   
     if "index_chart_history" not in st.session_state:
@@ -727,35 +727,42 @@ else:
                         #if record.get("Signal") in ["GREEN", "RED"]:
                             sym_name = record["Stock Name"]
                             ltp_val = record["Price"]
+                            sl_val = record.get("Stop-Loss", 0.0)
+                            tgt_val = record.get("Target 1", 0.0)
+                            rr_val = record.get("R:R", "-")
+                            sess_tag = record.get("Session", "")
+                            fresh_tag = record.get("Freshness", "")
+                            alpha_val = record.get("Alpha (%)", 0.0)
                             vol_val = record["Volume"]
                             turn_val = record["Turnover (Cr)"]
+                            action_label = f"🚀 BUY ({fresh_tag})" if record["Signal"] == "GREEN" else f"⚠️ SELL ({fresh_tag})"
                             alert_type = "🚀 RESISTANCE BREAKOUT" if record["Signal"] == "GREEN" else "⚠️ SUPPORT BREAKDOWN"
-                            alpha_val = record.get("Alpha (%)", 0.0)
-                            alpha_str = f"+{alpha_val:.2f}%" if alpha_val >= 0 else f"{alpha_val:.2f}%"
+                            #alpha_str = f"+{alpha_val:.2f}%" if alpha_val >= 0 else f"{alpha_val:.2f}%"
                                 
                             # Fire an institutional-grade toast notification popup box instantly
                             st.toast(
-                                f"**{alert_type}**\n\n"
+                                f"**{action_label}** | {sess_tag}\n\n"
                                 f"📦 **Stock:** {sym_name}\n"
-                                f"💵 **Price:** ₹{ltp_val:,.2f}\n"
-                                f"📊 **Vol:** {vol_val:,}\n"
-                                f"💰 **Turnover:** {turn_val:.2f} Cr\n"
-                                f"🔍 *Vector:* {label}",
-                                duration = 4,
-                                icon="🎯"
+                                f"💵 **Entry:** ₹{ltp_val:,.2f} | **SL:** ₹{sl_val:,.2f} | **T1:** ₹{tgt_val:,.2f}\n"
+                                f"⚖️ **R:R:** {rr_val} | **Turnover:** {turn_val:.2f} Cr",
+                                icon="🎯",
+                                duration=5
                             )
+                            
                             new_commentary_entries.append({
-                                    "Time": record["Time"],
-                                    "Stock Name": sym_name,
-                                    "Breach Type": alert_type,
-                                    "Price": ltp_val,
-                                    "Alpha vs Index (%)": alpha_val,
-                                    "Volume": vol_val,
-                                    "Turnover (Cr)": turn_val,
-                                    "Strategy Vector": label,
-                                    "HighlightKey": record["Signal"] # Hidden mapping column for row colors
-                                })
-                
+                                "Time": record["Time"],
+                                "Session": sess_tag,
+                                "Stock Name": sym_name,
+                                "Action": action_label,
+                                "Entry": ltp_val,
+                                "Stop-Loss": sl_val,
+                                "Target 1": tgt_val,
+                                "R:R": rr_val,
+                                "Alpha (%)": alpha_val,
+                                "Turnover (Cr)": turn_val,
+                                "Strategy Vector": label,
+                                "HighlightKey": record["Signal"]
+                            })
                     # Concatenate to global commentary stack chronologically (Newest alert sits at top)
                     if new_commentary_entries:
                         df_new_entries = pd.DataFrame(new_commentary_entries)
@@ -815,8 +822,7 @@ else:
         # Render Tab 5 (Excel Dashboard History Grid View)
         # -------------------------------------------------------------
         # D. APPLY DYNAMIC STRIP COLOR DESIGN HIGHLIGHTS TO DATAFRAMES
-        # -------------------------------------------------------------
-        
+        # -------------------------------------------------------------        
         if "historical_passes" in st.session_state and st.session_state.historical_passes:
             df_transposed_matrix = kitedata.generate_transposed_dashboard(
                 st.session_state.historical_passes,
@@ -852,31 +858,54 @@ else:
         else:
             dashboard_history_placeholder.info("Awaiting completed duration intervals to generate the historical matrix grid dashboard rows.")
 
+        # Original columns to display in Tabs 6–9
+        pv_display_cols = ["Time", "Stock Name", "Price", "Volume", "Turnover (Cr)", "Signal"]
+
         # Render Tab 6
         if not st.session_state.puvu_history.empty:
-            logger.debug("Rendering Cumulative Price & Volume Gaining Breakouts tab.")
-            puvu_placeholder.dataframe(st.session_state.puvu_history.style.apply(color_sr_signals, axis=1).format(precision=2), use_container_width=True, hide_index=True)
+            df_t6 = st.session_state.puvu_history[[c for c in pv_display_cols if c in st.session_state.puvu_history.columns]]
+            puvu_placeholder.dataframe(
+                df_t6.style.apply(color_sr_signals, axis=1).format(precision=2),
+                #column_config={"Signal": None},
+                use_container_width=True,
+                hide_index=True
+            )
         else:
             puvu_placeholder.info("Awaiting the first completed pass to register Price Up & Volume Up signals.")
 
         # Render Tab 7
         if not st.session_state.pdvd_history.empty:
-            logger.debug("Rendering Cumulative Price & Volume Dropping Breakdowns tab.")
-            pdvd_placeholder.dataframe(st.session_state.pdvd_history.style.apply(color_sr_signals, axis=1).format(precision=2), use_container_width=True, hide_index=True)
+            df_t7 = st.session_state.pdvd_history[[c for c in pv_display_cols if c in st.session_state.pdvd_history.columns]]
+            pdvd_placeholder.dataframe(
+                df_t7.style.apply(color_sr_signals, axis=1).format(precision=2),
+                #column_config={"Signal": None},
+                use_container_width=True,
+                hide_index=True
+            )
         else:
             pdvd_placeholder.info("Awaiting the first completed pass to register Price Down & Volume Down signals.")
 
         # Render Tab 8 (PriceUp VolumeDown)
         if not st.session_state.puvd_history.empty:
-            logger.debug("Rendering Cumulative Price Up & Volume Down Divergences tab.")
-            puvd_placeholder.dataframe(st.session_state.puvd_history.style.apply(color_sr_signals, axis=1).format(precision=2), use_container_width=True, hide_index=True)
+            df_t8 = st.session_state.puvd_history[[c for c in pv_display_cols if c in st.session_state.puvd_history.columns]]
+            puvd_placeholder.dataframe(
+                df_t8.style.apply(color_sr_signals, axis=1).format(precision=2),
+                #column_config={"Signal": None},
+                use_container_width=True,
+                hide_index=True
+            )
         else:
             puvd_placeholder.info("Awaiting the first completed pass to register Price Up & Volume Down signals.")
 
         # Render Tab 9 (PriceDown VolumeUp)
         if not st.session_state.pdvu_history.empty:
-            logger.debug("Rendering Cumulative Price Down & Volume Up Divergences tab.")
-            pdvu_placeholder.dataframe(st.session_state.pdvu_history.style.apply(color_sr_signals, axis=1).format(precision=2), use_container_width=True, hide_index=True)
+            df_t9 = st.session_state.pdvu_history[[c for c in pv_display_cols if c in st.session_state.pdvu_history.columns]]
+            pdvu_placeholder.dataframe(
+                df_t9.style.apply(color_sr_signals, axis=1).format(precision=2),
+                #column_config={"Signal": None},
+                use_container_width=True,
+                hide_index=True
+            )
         else:
             pdvu_placeholder.info("Awaiting the first completed pass to register Price Down & Volume Up signals.")
 
@@ -894,7 +923,11 @@ else:
                 return style
                 
             # Filter layout to hide our internal HighlightKey tracking column from final display view
-            cols_to_show = ["Time", "Stock Name", "Breach Type", "Price", "Alpha vs Index (%)", "Volume", "Turnover (Cr)", "Strategy Vector"]
+            cols_to_show = [
+                "Time", "Session", "Stock Name", "Action", 
+                "Entry", "Stop-Loss", "Target 1", "R:R", 
+                "Alpha (%)", "Turnover (Cr)", "Strategy Vector"
+            ]
             df_comm_display = df_comm_display[cols_to_show]
             
             styled_comm = df_comm_display.style.apply(color_commentary_rows, axis=1).format(precision=2)

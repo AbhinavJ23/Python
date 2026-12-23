@@ -5,14 +5,28 @@ from baselogger import logger
 
 def process_market_pass(df_live_ticks, sr_dataframe, previous_pass_data, config):
     """
-    Phase 1 Upgraded Engine:
-    1. Computes true interval deltas for Volume and Turnover (in Crores).
-    2. Tracks rolling 5-interval average volume for 1.5x RVOL surge detection.
-    3. Validates breakouts against S/R, Intraday VWAP, 1.5x RVOL, and Day High/Low proximity.
+    Phase 2 Commercial Engine:
+    1. Computes true interval deltas, RVOL surge, VWAP, High/Low proximity, and RS Alpha.
+    2. Tags Session Regime (EARLY VOL / PRIME / MID-DAY) and Fresh vs. Continuation alerts.
+    3. Calculates actionable Stop-Loss, Target 1, and Risk-to-Reward (R:R) using Pivot/R2/S2.
     """
-    logger.debug("Processing market pass with live ticks and support/resistance baselines.")
+    #logger.debug("Processing market pass with live ticks and support/resistance baselines.")
 
-    timestamp_str = datetime.now().strftime("%H:%M:%S")
+    now_dt = datetime.now()
+    timestamp_str = now_dt.strftime("%H:%M:%S")
+    curr_time = now_dt.time()
+
+    # Determine Intraday Session Regime
+    t_0930 = datetime.strptime("09:30", "%H:%M").time()
+    t_1130 = datetime.strptime("11:30", "%H:%M").time()
+    t_1330 = datetime.strptime("13:30", "%H:%M").time()
+
+    if curr_time < t_0930:
+        session_tag = "⚠️ EARLY VOL"
+    elif (t_0930 <= curr_time <= t_1130) or (curr_time >= t_1330):
+        session_tag = "🔥 PRIME"
+    else:
+        session_tag = "⏳ MID-DAY"
     
     max_turnover_list = []
     min_turnover_list = []
@@ -73,7 +87,8 @@ def process_market_pass(df_live_ticks, sr_dataframe, previous_pass_data, config)
                 "cum_turnover": cum_turnover,
                 "interval_vol": 0,
                 "interval_turnover": 0.0,
-                "vol_history": []
+                "vol_history": [],
+                "alerted_direction": None  # Tracks if GREEN or RED already fired today
             }
             continue
 
@@ -82,6 +97,7 @@ def process_market_pass(df_live_ticks, sr_dataframe, previous_pass_data, config)
         prev_cum_turnover = prev_metrics.get("cum_turnover", 0.0)
         prev_interval_vol = prev_metrics.get("interval_vol", 0)
         vol_history = list(prev_metrics.get("vol_history", []))
+        prior_alert_dir = prev_metrics.get("alerted_direction", None)
 
         # --- CALCULATE TRUE 5-MINUTE INTERVAL DELTAS ---
         interval_vol = cum_vol - prev_cum_vol
@@ -118,14 +134,15 @@ def process_market_pass(df_live_ticks, sr_dataframe, previous_pass_data, config)
                 vol_history.pop(0)
 
         # Save current metrics and interval deltas for the NEXT pass comparison
-        current_pass_records[sym] = {
-            "price": ltp,
-            "cum_volume": cum_vol,
-            "cum_turnover": cum_turnover,
-            "interval_vol": interval_vol,
-            "interval_turnover": interval_turnover_raw,
-            "vol_history": vol_history
-        }
+        #current_pass_records[sym] = {
+        #    "price": ltp,
+        #    "cum_volume": cum_vol,
+        #    "cum_turnover": cum_turnover,
+        #    "interval_vol": interval_vol,
+        #    "interval_turnover": interval_turnover_raw,
+        #    "vol_history": vol_history,
+        #    "alerted_direction": updated_alert_dir
+        #}
 
         # --- 1. MAX & MIN CUMULATIVE TURNOVER TABS (TABS 3 & 4) ---
         if interval_turnover_cr >= max_limit_cr and max_limit_cr > 0:
@@ -133,7 +150,7 @@ def process_market_pass(df_live_ticks, sr_dataframe, previous_pass_data, config)
             max_turnover_list.append({
                 "Time": timestamp_str,
                 "Stock Name": sym,
-                "Cumulative Turnover (Interval)": interval_turnover_cr,
+                "Turnover (Cr)": interval_turnover_cr,
                 "Price": round(ltp, 2),
                 "Price Shift (%)": round(price_pct_shift, 2),
                 "Status": price_status
@@ -144,21 +161,32 @@ def process_market_pass(df_live_ticks, sr_dataframe, previous_pass_data, config)
             min_turnover_list.append({
                 "Time": timestamp_str,
                 "Stock Name": sym,
-                "Cumulative Turnover (Interval)": interval_turnover_cr,
+                "Turnover (Cr)": interval_turnover_cr,
                 "Price": round(ltp, 2),
                 "Price Shift (%)": round(price_pct_shift, 2),
                 "Status": price_status
             })
 
-        # Skip interval-over-interval volume acceleration check on Pass 2 if Pass 1 baseline was 0
-        if prev_interval_vol == 0 or avg_prev_vol == 0:
-            continue
-
-        # --- 2. SUPPORT / RESISTANCE BREAKOUT CHECK ---
+        # Default trade plan fields
         sr_signal = "YELLOW"
-        if sr_indexed is not None and sym in sr_indexed.index:
+        alert_freshness = ""
+        sl_price = 0.0
+        target_price = 0.0
+        rr_display = "-"
+        updated_alert_dir = prior_alert_dir
+
+        # Skip interval-over-interval volume acceleration check on Pass 2 if Pass 1 baseline was 0
+        #if prev_interval_vol == 0 or avg_prev_vol == 0:
+        #    continue
+
+        # --- 2. PHASE 1 + RS + PHASE 2 TRADE PLAN EVALUATION ---
+        #sr_signal = "YELLOW"
+        if prev_interval_vol > 0 and avg_prev_vol > 0 and sr_indexed is not None and sym in sr_indexed.index:
+            pivot = float(sr_indexed.loc[sym, "Pivot Point (PP)"])
             r1 = float(sr_indexed.loc[sym, "Resistance 1 (R1)"])
+            r2 = float(sr_indexed.loc[sym, "Resistance 2 (R2)"])
             s1 = float(sr_indexed.loc[sym, "Support 1 (S1)"])
+            s2 = float(sr_indexed.loc[sym, "Support 2 (S2)"])
 
             # Filter A: 1.5x Relative Volume Surge
             is_rvol_surge = interval_vol >= (rvol_multiplier * avg_prev_vol)
@@ -178,14 +206,54 @@ def process_market_pass(df_live_ticks, sr_dataframe, previous_pass_data, config)
             # Combined Buy & Sell Signal Validation
             if ltp > r1 and is_rvol_surge and is_above_vwap and is_near_high and is_rs_outperforming:
                 sr_signal = "GREEN"
+                alert_freshness = "🆕 FRESH" if prior_alert_dir != "GREEN" else "🔄 CONT."
+                updated_alert_dir = "GREEN"
+
+                # Stop-Loss just below R1 (or at Pivot if closer), Target 1 at R2
+                sl_price = round(max(pivot, r1 * 0.996), 2)
+                target_price = round(r2, 2)
+                risk = ltp - sl_price
+                reward = target_price - ltp
+                if risk > 0 and reward > 0:
+                    rr_display = f"1 : {round(reward / risk, 1)}"
+
             elif ltp < s1 and is_rvol_surge and is_below_vwap and is_near_low and is_rs_underperforming:
                 sr_signal = "RED"
+                alert_freshness = "🆕 FRESH" if prior_alert_dir != "RED" else "🔄 CONT."
+                updated_alert_dir = "RED"
 
-        # Unified dictionary containing Turnover (Cr) for all 4 signal tabs & Tab 10 alerts
+                # Stop-Loss just above S1 (or at Pivot if closer), Target 1 at S2
+                sl_price = round(min(pivot, s1 * 1.004), 2)
+                target_price = round(s2, 2)
+                risk = sl_price - ltp
+                reward = ltp - target_price
+                if risk > 0 and reward > 0:
+                    rr_display = f"1 : {round(reward / risk, 1)}"
+
+        # Persist state for next pass
+        current_pass_records[sym] = {
+            "price": ltp,
+            "cum_volume": cum_vol,
+            "cum_turnover": cum_turnover,
+            "interval_vol": interval_vol,
+            "interval_turnover": interval_turnover_raw,
+            "vol_history": vol_history,
+            "alerted_direction": updated_alert_dir
+        }
+
+        # Skip interval-over-interval volume acceleration check on Pass 2 if Pass 1 baseline was 0
+        if prev_interval_vol == 0 or avg_prev_vol == 0:
+            continue    
+
         record_dict = {
             "Time": timestamp_str,
+            "Session": session_tag,
             "Stock Name": sym,
+            "Freshness": alert_freshness,
             "Price": round(ltp, 2),
+            "Stop-Loss": sl_price,
+            "Target 1": target_price,
+            "R:R": rr_display,
             "Alpha (%)": rs_alpha,
             "Volume": interval_vol,
             "Turnover (Cr)": interval_turnover_cr,
@@ -246,9 +314,9 @@ def generate_transposed_dashboard(historical_pass_list, symbol_list):
     df_transposed = pd.DataFrame(list(matrix_data.values()))
     
     # 3. Add a dynamic 'Total Vol' column by summing all volume columns
-    volume_cols = [c for c in df_transposed.columns if c.endswith(" V")]
-    if volume_cols:
-        df_transposed["Total Volume Traded"] = df_transposed[volume_cols].sum(axis=1)
+    #volume_cols = [c for c in df_transposed.columns if c.endswith(" V")]
+    #if volume_cols:
+    #    df_transposed["Total Volume Traded"] = df_transposed[volume_cols].sum(axis=1)
 
     logger.debug("Generated transposed dashboard matrix with historical data.")
     return df_transposed
