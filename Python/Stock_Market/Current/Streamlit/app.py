@@ -1,6 +1,7 @@
 import streamlit as st
 import time
 import os
+import sys
 import json
 from datetime import datetime, timedelta
 import basedb
@@ -14,7 +15,16 @@ import pandas as pd
 from baselogger import logger
 import altair as alt
 
-st.set_page_config(layout="wide", page_title="Market Breakout Radar")
+#st.set_page_config(layout="wide", page_title="Market Breakout Radar")
+
+base_path = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+icon_path = os.path.join(base_path, "radar_icon.ico")
+
+st.set_page_config(
+    page_title="Market Breakout Radar",
+    page_icon=icon_path if os.path.exists(icon_path) else "🎯",
+    layout="wide"
+)
 
 # -----------------------------------------------------------------
 # 1. DATABASE AUTOMATED SEEDING INITIALIZATION

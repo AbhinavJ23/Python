@@ -204,31 +204,46 @@ def process_market_pass(df_live_ticks, sr_dataframe, previous_pass_data, config)
             is_rs_underperforming = rs_alpha <= -rs_threshold
 
             # Combined Buy & Sell Signal Validation
+
+            # BUY BREAKOUT SETUP
             if ltp > r1 and is_rvol_surge and is_above_vwap and is_near_high and is_rs_outperforming:
+                # 1. Anchor Stop-Loss just below the most recently cleared resistance level
+                base_support = r2 if ltp >= r2 else r1
+                cand_sl = round(base_support * 0.996, 2)
+                risk = max(ltp - cand_sl, ltp * 0.003)  # Minimum 0.3% risk buffer
+
+                # 2. Use R2 as Target 1 if it offers >= 1.2x reward; otherwise project a 1:1.5 target
+                if r2 > ltp and ((r2 - ltp) / risk) >= 1.2:
+                    cand_target = round(r2, 2)
+                else:
+                    cand_target = round(ltp + (1.5 * risk), 2)
+
                 sr_signal = "GREEN"
                 alert_freshness = "🆕 FRESH" if prior_alert_dir != "GREEN" else "🔄 CONT."
                 updated_alert_dir = "GREEN"
+                sl_price = cand_sl
+                target_price = cand_target
+                rr_display = f"1 : {round((cand_target - ltp) / risk, 1)}"
 
-                # Stop-Loss just below R1 (or at Pivot if closer), Target 1 at R2
-                sl_price = round(max(pivot, r1 * 0.996), 2)
-                target_price = round(r2, 2)
-                risk = ltp - sl_price
-                reward = target_price - ltp
-                if risk > 0 and reward > 0:
-                    rr_display = f"1 : {round(reward / risk, 1)}"
-
+            # SELL BREAKDOWN SETUP
             elif ltp < s1 and is_rvol_surge and is_below_vwap and is_near_low and is_rs_underperforming:
+                # 1. Anchor Stop-Loss just above the most recently cleared support level
+                base_resistance = s2 if ltp <= s2 else s1
+                cand_sl = round(base_resistance * 1.004, 2)
+                risk = max(cand_sl - ltp, ltp * 0.003)  # Minimum 0.3% risk buffer
+
+                # 2. Use S2 as Target 1 if it offers >= 1.2x reward; otherwise project a 1:1.5 target
+                if s2 < ltp and ((ltp - s2) / risk) >= 1.2:
+                    cand_target = round(s2, 2)
+                else:
+                    cand_target = round(ltp - (1.5 * risk), 2)
+
                 sr_signal = "RED"
                 alert_freshness = "🆕 FRESH" if prior_alert_dir != "RED" else "🔄 CONT."
                 updated_alert_dir = "RED"
-
-                # Stop-Loss just above S1 (or at Pivot if closer), Target 1 at S2
-                sl_price = round(min(pivot, s1 * 1.004), 2)
-                target_price = round(s2, 2)
-                risk = sl_price - ltp
-                reward = ltp - target_price
-                if risk > 0 and reward > 0:
-                    rr_display = f"1 : {round(reward / risk, 1)}"
+                sl_price = cand_sl
+                target_price = cand_target
+                rr_display = f"1 : {round((ltp - cand_target) / risk, 1)}"
 
         # Persist state for next pass
         current_pass_records[sym] = {

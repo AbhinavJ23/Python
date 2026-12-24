@@ -46,6 +46,8 @@ command = [
     "pyinstaller",
     "--name=MarketBreakoutRadar",
     "--onedir",
+    "--icon=radar_icon.ico",   
+    "--add-data=radar_icon.ico;.",
     "--clean",
     "--noconfirm",
     *hidden_imports,
