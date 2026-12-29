@@ -2,7 +2,7 @@
 import hashlib
 import basedb
 from baselogger import logger
-from users import Users
+import users
 import platform
 
 def hash_password(password: str) -> str:
@@ -16,18 +16,9 @@ def verify_user_login(username, password):
     Validates user credentials.
     Returns True if valid, False otherwise.
     """
-    login_flag = False
     logger.debug(f"Verifying login for user: {username}")
-    data = Users.user_data
-    for item in data["Users"]:
-        if item["UserName"] == username and item["SystemInfo"]["NodeName"] == platform.uname().node:
-            logger.debug("Node Name matches")
-            login_flag = True
-            break
-    if not login_flag:
-        logger.debug("Node Name does not match.")
-        return False        
-    stored_hash = basedb.get_stored_password_hash(username)
+    clean_uid = username.strip().upper()
+    stored_hash = basedb.get_stored_password_hash(clean_uid)
     if stored_hash is None:
         return False
     # Hash incoming text input and match with stored signature
@@ -50,9 +41,7 @@ def do_register(username, password):
 def valid_user(user_name):
     logger.debug("Checking if valid user from the predefined list of users")
     valid = False
-    data = Users.user_data
-    for item in data["Users"]:
-        if user_name == item["UserName"]:
-            valid = True
-            break
+    user_record = users.AUTHORIZED_USERS.get(user_name.strip().upper())
+    if user_record:
+        valid = True
     return valid

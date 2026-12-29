@@ -26,6 +26,11 @@ st.set_page_config(
     layout="wide"
 )
 
+#st.info(
+#    f"🖥️ **Your Device ID:** `{trialcheck.get_windows_machine_id()}`  |  "
+#    f"💻 **PC Name:** `{trialcheck.get_computer_name()}`"
+#)
+
 # -----------------------------------------------------------------
 # 1. DATABASE AUTOMATED SEEDING INITIALIZATION
 # -----------------------------------------------------------------
@@ -183,16 +188,18 @@ elif not st.session_state.user_logged_in:
             login_clicked = st.form_submit_button("Log In")
             
             if login_clicked:
-                if baselogin.valid_user(username):
+                is_valid_user, auth_msg = trialcheck.validate_user_license(username)
+                if is_valid_user:
                     if username and password:
                         if baselogin.verify_user_login(username, password):
                             st.session_state.user_logged_in = True
                             st.session_state.current_user = username
-                            st.success(f"Access granted for user : {username}")
-                            logger.debug(f"User '{username}' logged in successfully. Selected index: {selected_index_name}")
+                            #st.success(f"Access granted for user : {username}")
                             basedb.log_user_login(username)  # Log the successful login event
                             st.session_state.selected_index_name = selected_index_name
                             st.session_state.selected_symbols = nseindex.INDEX_MAPPING[selected_index_name]
+                            st.success(f"Access Granted, ✅ {auth_msg}")
+                            logger.debug(f"User '{username}' logged in successfully. Selected index: {selected_index_name}")
                             time.sleep(1)
                             st.rerun()
                         else:
@@ -200,12 +207,18 @@ elif not st.session_state.user_logged_in:
                     else:
                         st.error("Fields cannot be left blank.")
                 else:
-                    st.error("❌ Invalid Username. Please register with a valid username from the predefined list.")
+                    #st.error("❌ Invalid Username. Please register with a valid username from the predefined list.")
+                    st.error(f"🔒 {auth_msg}")
+                    st.stop()  # Halt execution if user is invalid or license expired
                     
     # 2. LOCAL ACCOUNT CREATION PORTAL
     elif auth_action == "Create New User":
         logger.debug("User selected 'Create New User'. Displaying registration form.")
         #st.info("Creating a profile stores your secure hashed login data inside the local SQLite table layer.")
+        st.info(
+            f"🖥️ **Your Device ID:** `{trialcheck.get_windows_machine_id()}`  |  "
+            f"💻 **PC Name:** `{trialcheck.get_computer_name()}`"
+        )
         with st.form("signup_form"):
             new_user = st.text_input("Choose Username")
             new_pass = st.text_input("Choose Password", type="password")
@@ -213,53 +226,46 @@ elif not st.session_state.user_logged_in:
             signup_clicked = st.form_submit_button("Register")
                         
             if signup_clicked:
-                if new_user and new_pass and conf_pass:
-                    if new_pass != conf_pass:
-                        st.error("❌ Passwords do not match.")
-                    else:
-                        try:
-                            # Pass web form variables cleanly to your database writing logic
-                            if baselogin.valid_user(new_user):
+                is_valid_user, auth_msg = trialcheck.validate_user_license(new_user)
+                if is_valid_user:
+                    if new_user and new_pass and conf_pass:
+                        if new_pass != conf_pass:
+                            st.error("❌ Passwords do not match.")
+                        else:
+                            try:
+                                # Pass web form variables cleanly to your database writing logic
+                                #if baselogin.valid_user(new_user):
                                 baselogin.do_register(new_user, new_pass)
-                                logger.debug(f"User '{new_user}' registered successfully.")
+                                logger.debug(f"User '{new_user}' registered successfully.")                                
                                 st.success("🎉 Registration successful! Toggle your selection option above to 'Sign In'.")
-                            else:
-                                st.error("❌ Invalid Username. Please choose a valid username from the predefined list to register.")
-                        except Exception as reg_err:
-                            st.error(f"❌ Failed to register user: {reg_err}")
+                                #st.success(f"✅ {auth_msg}")
+                            except Exception as reg_err:
+                                st.error(f"❌ Failed to register user: {reg_err}")
+                    else:
+                        st.error("All fields must be filled properly.")
                 else:
-                    st.error("All fields must be filled properly.")
+                    st.error(f"🔒 {auth_msg}")
+                    st.stop()  # Halt execution if user is invalid or license expired
+
     st.stop()
 
 # -----------------------------------------------------------------
 # STAGE D: THE MAIN MULTI-TAB WORKSPACE PREVIEW
 # -----------------------------------------------------------------
 else:
-    # =========================================================================
-    # 🔒 TRIAL VALIDATION SCREEN EXCLUSION GATE
-    # =========================================================================
-    is_trial_valid, trial_message, days_remaining = trialcheck.verify_trial_status()
-    
-    if not is_trial_valid:
-        logger.warning("Trial period has expired. Terminating session and prompting user to log out.")
-        st.error(trial_message)
-        st.warning("🔒 This software package execution has been terminated.")
-        
-        if st.button("Log Out and Exit"):
-            st.session_state.user_logged_in = False
-            st.rerun()
-        st.stop() 
-    # =========================================================================
-
     with st.sidebar:
         st.success(f"👤 Profile: {st.session_state.current_user}")
         # DYNAMIC DAYS LEFT DISPLAY ---
-        if days_remaining <= 5:
-            # Highlight in warning orange/yellow if 5 days or fewer remain
-            st.warning(f"⚠️ License Expires in: **{days_remaining} Days**")
+        days_remaining = trialcheck.get_days_left_for_user(st.session_state.current_user)
+        if days_remaining is not None:
+            if days_remaining <= 5:
+                #Highlight in warning orange/yellow if 5 days or fewer remain
+                st.warning(f"⚠️ License Expires in: **{days_remaining} Days**")
+            else:
+                # Standard clean confirmation badge
+                st.success(f"🔒 Trial Active: **{days_remaining} Days Left**")
         else:
-            # Standard clean confirmation badge
-            st.success(f"🔒 Trial Active: **{days_remaining} Days Left**")
+            st.info("ℹ️ License Expiry Info: Not Found")
         # -----------------------------------------------
         st.info(f"📊 Tracking Index: {st.session_state.selected_index_name}")
         #st.caption(f"Loaded Watchlist Count: {len(st.session_state.selected_symbols)} Stocks")
